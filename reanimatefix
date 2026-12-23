@@ -489,14 +489,34 @@ Character.Parent = Figure
 Player.Character = Figure
 CurrentCam.CameraSubject = FigureHum
 DeathEvent = FigureHum.Died:Connect(function()
-	-- Keep the Bullet part attached to the original R6 torso after death.
+	-- Reattach and spin the Bullet part after the original Humanoid finishes dying.
+	-- The previous CFrame-follow loop could lose to the physics solver after cleanup.
 	if BulletEnabled and PermanentDeath and not R15 and BulletInfo then
-		local BulletPart = Character:FindFirstChild("Bullet")
-		local OriginalTorso = Character:FindFirstChild("Torso")
-		if BulletPart and OriginalTorso then
+		task.spawn(function()
+			-- The original Humanoid is switched to Dead later in this callback;
+			-- wait until its automatic joint-breaking has finished before creating our joint.
+			Wait(0.2)
+			local BulletPart = Character:FindFirstChild("Bullet")
+			local OriginalTorso = Character:FindFirstChild("Torso")
+			if not BulletPart or not OriginalTorso or not BulletPart:IsA("BasePart") or not OriginalTorso:IsA("BasePart") then
+				return
+			end
+
+			local ExistingJoint = OriginalTorso:FindFirstChild("BulletSpinJoint")
+			if ExistingJoint then ExistingJoint:Destroy() end
+
+			local BaseOffset = OriginalTorso.CFrame:ToObjectSpace(BulletPart.CFrame)
+			local SpinJoint = INew("Motor6D")
+			SpinJoint.Name = "BulletSpinJoint"
+			SpinJoint.Part0 = OriginalTorso
+			SpinJoint.Part1 = BulletPart
+			SpinJoint.C0 = BaseOffset
+			SpinJoint.C1 = CF0
+			SpinJoint.Parent = OriginalTorso
+
 			local SpinStarted = Clock()
-			BulletDeathEvent = PostSim:Connect(function()
-				if not BulletPart.Parent or not OriginalTorso.Parent then
+			BulletDeathEvent = PreSim:Connect(function()
+				if not SpinJoint.Parent or not BulletPart.Parent or not OriginalTorso.Parent then
 					if BulletDeathEvent then
 						BulletDeathEvent:Disconnect()
 						BulletDeathEvent = nil
@@ -504,11 +524,9 @@ DeathEvent = FigureHum.Died:Connect(function()
 					return
 				end
 				local SpinAngle = (Clock() - SpinStarted) * math.rad(360)
-				BulletPart.AssemblyLinearVelocity = OriginalTorso.AssemblyLinearVelocity
-				BulletPart.AssemblyAngularVelocity = V3new()
-				BulletPart.CFrame = OriginalTorso.CFrame * CFAngles(0, SpinAngle, 0)
+				SpinJoint.C0 = BaseOffset * CFAngles(0, SpinAngle, 0)
 			end)
-		end
+		end)
 	end
 	if PostSimEvent then PostSimEvent:Disconnect() end
 	if PreSimEvent then PreSimEvent:Disconnect() end
