@@ -57,6 +57,7 @@ local PreSimEvent
 local TorsoFlingEvent
 local DeathEvent
 local ResetEvent
+local BulletDeathEvent
 
 local BulletInfo = nil
 local HatData = nil
@@ -488,6 +489,27 @@ Character.Parent = Figure
 Player.Character = Figure
 CurrentCam.CameraSubject = FigureHum
 DeathEvent = FigureHum.Died:Connect(function()
+	-- Keep the Bullet part attached to the original R6 torso after death.
+	if BulletEnabled and PermanentDeath and not R15 and BulletInfo then
+		local BulletPart = Character:FindFirstChild("Bullet")
+		local OriginalTorso = Character:FindFirstChild("Torso")
+		if BulletPart and OriginalTorso then
+			local SpinStarted = Clock()
+			BulletDeathEvent = PostSim:Connect(function()
+				if not BulletPart.Parent or not OriginalTorso.Parent then
+					if BulletDeathEvent then
+						BulletDeathEvent:Disconnect()
+						BulletDeathEvent = nil
+					end
+					return
+				end
+				local SpinAngle = (Clock() - SpinStarted) * math.rad(360)
+				BulletPart.AssemblyLinearVelocity = OriginalTorso.AssemblyLinearVelocity
+				BulletPart.AssemblyAngularVelocity = V3new()
+				BulletPart.CFrame = OriginalTorso.CFrame * CFAngles(0, SpinAngle, 0)
+			end)
+		end
+	end
 	if PostSimEvent then PostSimEvent:Disconnect() end
 	if PreSimEvent then PreSimEvent:Disconnect() end
 	if DeathEvent then DeathEvent:Disconnect() end
